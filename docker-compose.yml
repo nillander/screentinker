@@ -1,0 +1,50 @@
+services:
+  screentinker:
+    image: local/screentinker:3.2.1-subpath
+    build: ./deployment
+    container_name: screentinker
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      SELF_HOSTED: "true"
+      DISABLE_HOMEPAGE: "true"
+      DISABLE_REGISTRATION: "true"
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      PUBLIC_HOSTS: ${PUBLIC_HOSTS:?Set PUBLIC_HOSTS in .env}
+    volumes:
+      - screentinker-data:/data
+    expose:
+      - "3001"
+    networks:
+      - screentinker-backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+  screentinker-proxy:
+    image: nginx:1.29.8-alpine
+    restart: unless-stopped
+    depends_on:
+      screentinker:
+        condition: service_healthy
+    environment:
+      ST_BASE_PATH: ${ST_BASE_PATH:?Set ST_BASE_PATH in .env}
+      NGINX_ENVSUBST_FILTER: '^ST_BASE_PATH$$'
+    volumes:
+      - ./subpath.conf:/etc/nginx/templates/default.conf.template:ro
+    networks:
+      - production
+      - screentinker-backend
+
+volumes:
+  screentinker-data:
+
+networks:
+  screentinker-backend:
+  production:
+    external: true
